@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScamShield-AI — Message Scam Detector</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #334155;
+      --accent: #38bdf8;
+      --low: #22c55e;
+      --med: #f59e0b;
+      --high: #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 24px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 680px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    }
+
+    h1 { font-size: 1.6rem; margin-bottom: 6px; }
+    .subtitle { color: var(--muted); font-size: 0.95rem; margin-bottom: 20px; }
+
+    textarea {
+      width: 100%;
+      min-height: 130px;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      font-size: 1rem;
+      resize: vertical;
+      outline: none;
+    }
+
+    textarea:focus { border-color: var(--accent); }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+    }
+
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s ease;
+    }
+
+    button:hover { opacity: 0.9; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .btn-primary { background: var(--accent); color: #082f49; }
+    .btn-secondary { background: #334155; color: var(--text); font-size: 0.85rem; }
+
+    .samples { margin-top: 14px; }
+    .samples-label { color: var(--muted); font-size: 0.82rem; margin-bottom: 8px; }
+
+    .result {
+      margin-top: 22px;
+      padding: 18px;
+      border-radius: 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      display: none;
+    }
+
+    .result-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: #090d16;
+    }
+
+    .risk-LOW { background: var(--low); }
+    .risk-MEDIUM { background: var(--med); }
+    .risk-HIGH { background: var(--high); color: #fff; }
+
+    .prob { font-size: 1.4rem; font-weight: 700; }
+    .meta { color: var(--muted); font-size: 0.92rem; }
+    .error { color: #fca5a5; margin-top: 12px; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>ScamShield-AI</h1>
+    <p class="subtitle">Check SMS or chat messages for scam &amp; phishing probability.</p>
+
+    <textarea id="messageInput" placeholder="Paste or type a message here..."></textarea>
+
+    <div class="actions">
+      <button id="checkBtn" class="btn-primary" onclick="analyzeMessage()">Analyze Message</button>
+      <button class="btn-secondary" onclick="clearForm()">Clear</button>
+    </div>
+
+    <div class="samples">
+      <div class="samples-label">Try sample messages:</div>
+      <div class="actions">
+        <button class="btn-secondary" onclick="setSample('URGENT: Your bank account is suspended. Share your OTP and PIN now to verify.')">OTP Scam</button>
+        <button class="btn-secondary" onclick="setSample('Congratulations! You won a cash prize of $5,000. Click the link to claim immediately.')">Prize Scam</button>
+        <button class="btn-secondary" onclick="setSample('Hey, are we still on for the study group session at 4 PM today?')">Genuine Chat</button>
+      </div>
+    </div>
+
+    <div id="errorBox" class="error"></div>
+
+    <div id="resultBox" class="result">
+      <div class="result-header">
+        <span id="verdictText" class="prob"></span>
+        <span id="riskBadge" class="badge"></span>
+      </div>
+      <p id="probText" class="meta"></p>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = "http://127.0.0.1:8000/predict";
+
+    function setSample(text) {
+      document.getElementById("messageInput").value = text;
+      document.getElementById("errorBox").textContent = "";
+    }
+
+    function clearForm() {
+      document.getElementById("messageInput").value = "";
+      document.getElementById("errorBox").textContent = "";
+      document.getElementById("resultBox").style.display = "none";
+    }
+
+    async function analyzeMessage() {
+      const input = document.getElementById("messageInput");
+      const btn = document.getElementById("checkBtn");
+      const errorBox = document.getElementById("errorBox");
+      const resultBox = document.getElementById("resultBox");
+
+      const message = input.value.trim();
+      errorBox.textContent = "";
+
+      if (!message) {
+        errorBox.textContent = "Please enter a message first.";
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Analyzing...";
+
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message })
+        });
+
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.detail || `Server returned status ${res.status}`);
+        }
+
+        const data = await res.json();
+        const pct = (data.scam_probability * 100).toFixed(2);
+
+        const verdictEl = document.getElementById("verdictText");
+        const badgeEl = document.getElementById("riskBadge");
+        const probEl = document.getElementById("probText");
+
+        verdictEl.textContent = data.is_scam ? "Likely Scam / Spam" : "Likely Genuine";
+        badgeEl.textContent = `${data.risk_level} RISK`;
+        badgeEl.className = `badge risk-${data.risk_level}`;
+        probEl.textContent = `Scam Probability: ${pct}% (Label: ${data.label})`;
+        resultBox.style.display = "block";
+      } catch (err) {
+        resultBox.style.display = "none";
+        errorBox.textContent = `Could not reach backend: ${err.message}. Make sure uvicorn is running on port 8000.`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Analyze Message";
+      }
+    }
+  </script>
+</body>
+</html>
