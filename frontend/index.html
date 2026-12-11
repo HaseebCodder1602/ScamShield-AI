@@ -32,7 +32,7 @@
 
     .container {
       width: 100%;
-      max-width: 680px;
+      max-width: 700px;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 16px;
@@ -45,7 +45,7 @@
 
     textarea {
       width: 100%;
-      min-height: 130px;
+      min-height: 125px;
       background: var(--bg);
       color: var(--text);
       border: 1px solid var(--border);
@@ -69,7 +69,7 @@
       border: none;
       border-radius: 8px;
       padding: 10px 16px;
-      font-size: 0.95rem;
+      font-size: 0.92rem;
       font-weight: 600;
       cursor: pointer;
       transition: opacity 0.15s ease;
@@ -79,7 +79,7 @@
     button:disabled { opacity: 0.5; cursor: not-allowed; }
 
     .btn-primary { background: var(--accent); color: #082f49; }
-    .btn-secondary { background: #334155; color: var(--text); font-size: 0.85rem; }
+    .btn-secondary { background: #334155; color: var(--text); font-size: 0.84rem; }
 
     .samples { margin-top: 14px; }
     .samples-label { color: var(--muted); font-size: 0.82rem; margin-bottom: 8px; }
@@ -114,13 +114,22 @@
 
     .prob { font-size: 1.4rem; font-weight: 700; }
     .meta { color: var(--muted); font-size: 0.92rem; }
+
+    .reasons {
+      margin-top: 12px;
+      padding-left: 18px;
+      color: #e2e8f0;
+      font-size: 0.88rem;
+    }
+
+    .reasons li { margin-bottom: 4px; }
     .error { color: #fca5a5; margin-top: 12px; font-size: 0.9rem; }
   </style>
 </head>
 <body>
   <div class="container">
     <h1>ScamShield-AI</h1>
-    <p class="subtitle">Check SMS or chat messages for scam &amp; phishing probability.</p>
+    <p class="subtitle">Check English or Roman Urdu SMS/chat messages for scam &amp; phishing risk.</p>
 
     <textarea id="messageInput" placeholder="Paste or type a message here..."></textarea>
 
@@ -132,8 +141,8 @@
     <div class="samples">
       <div class="samples-label">Try sample messages:</div>
       <div class="actions">
+        <button class="btn-secondary" onclick="setSample('Mubarak ho! Aap ka JazzCash number 500,000 inaam ke liye select hua hai. Foran OTP aur PIN share karein.')">Roman Urdu Scam</button>
         <button class="btn-secondary" onclick="setSample('URGENT: Your bank account is suspended. Share your OTP and PIN now to verify.')">OTP Scam</button>
-        <button class="btn-secondary" onclick="setSample('Congratulations! You won a cash prize of $5,000. Click the link to claim immediately.')">Prize Scam</button>
         <button class="btn-secondary" onclick="setSample('Hey, are we still on for the study group session at 4 PM today?')">Genuine Chat</button>
       </div>
     </div>
@@ -146,6 +155,7 @@
         <span id="riskBadge" class="badge"></span>
       </div>
       <p id="probText" class="meta"></p>
+      <ul id="reasonsList" class="reasons"></ul>
     </div>
   </div>
 
@@ -194,15 +204,31 @@
 
         const data = await res.json();
         const pct = (data.scam_probability * 100).toFixed(2);
+        const mlPct = (data.ml_probability * 100).toFixed(2);
 
         const verdictEl = document.getElementById("verdictText");
         const badgeEl = document.getElementById("riskBadge");
         const probEl = document.getElementById("probText");
+        const reasonsEl = document.getElementById("reasonsList");
 
         verdictEl.textContent = data.is_scam ? "Likely Scam / Spam" : "Likely Genuine";
         badgeEl.textContent = `${data.risk_level} RISK`;
         badgeEl.className = `badge risk-${data.risk_level}`;
-        probEl.textContent = `Scam Probability: ${pct}% (Label: ${data.label})`;
+        probEl.textContent = `Combined Scam Score: ${pct}% (ML Model: ${mlPct}% | Label: ${data.label})`;
+
+        reasonsEl.innerHTML = "";
+        if (Array.isArray(data.reasons) && data.reasons.length > 0) {
+          data.reasons.forEach((r) => {
+            const li = document.createElement("li");
+            li.textContent = r;
+            reasonsEl.appendChild(li);
+          });
+        } else {
+          const li = document.createElement("li");
+          li.textContent = "No high-risk keyword/link indicators detected.";
+          reasonsEl.appendChild(li);
+        }
+
         resultBox.style.display = "block";
       } catch (err) {
         resultBox.style.display = "none";
