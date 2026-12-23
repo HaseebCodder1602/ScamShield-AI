@@ -5,3 +5,4 @@ __pycache__/
 venv/
 ml/data/
 ml/models/*.joblib
+ml/artifacts_v2/
